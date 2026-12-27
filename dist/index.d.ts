@@ -59,6 +59,23 @@ export interface PermitStatus {
 }
 
 export function mayChangeNow(status: Partial<PermitStatus>, now?: number): boolean;
+/** How much an agent used, as numbers (OSAP v1.2). Never a prompt or an answer. */
+export interface UsageRecord {
+  /** The agent's own ID for this record. Keep it when you send the record again: each ID counts once. */
+  id: string;
+  /** With a time zone. Now, if left out. */
+  at?: string;
+  /** Needed with tokens. */
+  model?: string;
+  /** All input tokens, including those read from a cache. */
+  tokens_in?: number;
+  tokens_out?: number;
+  tokens_cached?: number;
+  work_seconds?: number;
+  investigations?: number;
+}
+
+export function checkUsageRecords(records: UsageRecord[]): void;
 export class OSAPClient {
   contained: boolean;
   constructor(opts: { baseUrl: string; tenantId: string; agentKey: string; hmacSecret?: string; oidcBearerToken?: string });
@@ -69,6 +86,7 @@ export class OSAPClient {
   permitStatus(permitId: string, waitSeconds?: number): Promise<PermitStatus>;
   waitForPermit(permitId: string, opts?: { timeoutMs?: number; pauseMs?: number }): Promise<PermitStatus>;
   reportDone(permitId: string, note?: string): Promise<PermitStatus>;
+  reportUsage(records: UsageRecord[]): Promise<{ accepted: number; already_known: number }>;
   handoffCapsule(capsule: Record<string, unknown>): Promise<Record<string, unknown>>;
   getTrustReceipt(caseReference: string): Promise<Record<string, unknown>>;
 }

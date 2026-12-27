@@ -92,6 +92,21 @@ export function mayChangeNow(status, now = Date.now()) {
   return status.may_change_now === true && status.state === "open" && now < until;
 }
 
+const USAGE_FIELDS = new Set(["id", "at", "model", "tokens_in", "tokens_out", "tokens_cached", "work_seconds", "investigations"]);
+
+/** Throws before anything is sent when a record has an unknown field, no ID, no use, or tokens without a model. (v1.2) */
+export function checkUsageRecords(records) {
+  if (records.length < 1 || records.length > 500) throw new Error("One usage report holds 1 to 500 records.");
+  for (const record of records) {
+    const unknown = Object.keys(record).filter((k) => !USAGE_FIELDS.has(k));
+    if (unknown.length) throw new Error(`Unknown field in a usage record: ${unknown.join(", ")}. Send numbers only, never a prompt or an answer.`);
+    if (!record.id) throw new Error("Every usage record needs an 'id' of your own. Keep it when you send the record again.");
+    const tokens = record.tokens_in !== undefined || record.tokens_out !== undefined;
+    if ((tokens || record.tokens_cached !== undefined) && !record.model) throw new Error("A usage record with tokens needs a 'model'.");
+    if (!tokens && record.work_seconds === undefined && record.investigations === undefined) throw new Error("A usage record needs tokens, work_seconds or investigations.");
+  }
+}
+
 export class OSAPClient {
   constructor(opts) {
     this.baseUrl = String(opts.baseUrl || "").replace(/\/+$/, "");
@@ -190,6 +205,12 @@ export class OSAPClient {
   /** End the permit. The access closes at once. Call it also when the change was not made. (v1.1) */
   async reportDone(permitId, note = "") {
     return this._request("POST", `/osap/v1/${this.tenantId}/permits/${encodeURIComponent(permitId)}/done`, { note });
+  }
+
+  /** Say how much this agent used. After an error, send the same records with the same IDs again: each ID counts once. (v1.2) */
+  async reportUsage(records) {
+    checkUsageRecords(records);
+    return this._request("POST", `/osap/v1/${this.tenantId}/usage`, { records });
   }
 
   async handoffCapsule(capsule) {

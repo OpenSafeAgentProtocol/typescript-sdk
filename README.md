@@ -1,6 +1,6 @@
 # Support Agent Protocol — TypeScript / Node.js SDK (`@supportagentprotocol/sdk`)
 
-Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.1 Level 2 compliant**.
+Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.2 Level 2 compliant**.
 
 ## Usage
 
@@ -47,6 +47,19 @@ try {
   await client.reportDone(proposal.permit_id, "Restarted it."); // the access closes at once
 }
 ```
+
+## Say How Much Your Agent Used (v1.2)
+
+Optional. It lets a company follow all its agents and set a limit. Send numbers only, never prompts or answers.
+
+```ts
+await client.reportUsage([
+  { id: "call-7f3a", at: "2026-01-31T09:30:00Z", model: "example-model", tokens_in: 5200, tokens_out: 900, tokens_cached: 4000 },
+  { id: "job-1042", at: "2026-01-31T09:41:00Z", work_seconds: 640, investigations: 1 },
+]); // { accepted: 2, already_known: 0 }
+```
+
+Give each record an ID of your own. After an error or a timeout, send the same records again: each ID counts once. If your agent runs in the customer's cloud, OpenTelemetry is the better way, because the customer can check those numbers. See [OSAP v1.2](https://github.com/supportagentprotocol/specification/blob/main/spec/OSAP-v1.2.md).
 
 ## Run Tests
 

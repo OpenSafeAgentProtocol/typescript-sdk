@@ -102,3 +102,33 @@ test("OSAPClient waits for its permit, ends it, and halts when it is blocked", a
   assert.equal(mayChangeNow({ state: "open", may_change_now: true }), false);
   assert.equal(mayChangeNow({ ...opened, state: "closing" }), false);
 });
+
+test("OSAPClient reports its use as numbers, and a wrong record never leaves the agent", async () => {
+  const records = [{ id: "call-1", model: "example-model", tokens_in: 5200, tokens_out: 900 }, { id: "job-1", work_seconds: 640, investigations: 1 }];
+  const answers = [[200, { accepted: 2, already_known: 0 }], [422, { detail: "INVALID_USAGE: words" }]];
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      seen.push([req.method, req.url, req.headers.authorization, JSON.parse(Buffer.concat(chunks).toString("utf8"))]);
+      const [code, body] = answers.shift();
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+  });
+  await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+  try {
+    const cli = new OSAPClient({ baseUrl: `http://127.0.0.1:${srv.address().port}`, tenantId: "t1", agentKey: "checkout-sre", oidcBearerToken: "own" });
+    assert.deepEqual(await cli.reportUsage(records), { accepted: 2, already_known: 0 });
+    assert.deepEqual(seen, [["POST", "/osap/v1/t1/usage", "Bearer own", { records }]]);
+    for (const bad of [[], [{ ...records[1], prompt: "hello" }], [{ work_seconds: 5 }], [{ id: "a", tokens_in: 5 }], [{ id: "a", tokens_in: 5, work_seconds: 5 }], [{ id: "a", model: "m" }], Array(501).fill(records[1])]) {
+      await assert.rejects(cli.reportUsage(bad), /usage re/);
+    }
+    assert.equal(seen.length, 1);
+    await assert.rejects(cli.reportUsage(records), /422.*INVALID_USAGE/);
+    assert.equal(cli.contained, false);
+  } finally {
+    srv.close();
+  }
+});
