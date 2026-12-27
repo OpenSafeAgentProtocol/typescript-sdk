@@ -1,6 +1,6 @@
 # Support Agent Protocol — TypeScript / Node.js SDK (`@supportagentprotocol/sdk`)
 
-Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.2 Level 2 compliant**.
+Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.3 Level 2 compliant**.
 
 ## Usage
 
@@ -60,6 +60,28 @@ await client.reportUsage([
 ```
 
 Give each record an ID of your own. After an error or a timeout, send the same records again: each ID counts once. If your agent runs in the customer's cloud, OpenTelemetry is the better way, because the customer can check those numbers. See [OSAP v1.2](https://github.com/supportagentprotocol/specification/blob/main/spec/OSAP-v1.2.md).
+
+## Did My Change Happen? (v1.3)
+
+Optional. You asked for a change and lost the answer, or you take a case over from another agent. Read what is known before you change anything:
+
+```ts
+for (const change of await client.listOpenOperations("case_42")) { // after a lost answer: { includeResolved: true }
+  console.log(change.actuation_id, change.execution_outcome);      // act_01 unknown
+}
+
+let status = await client.operationStatus("case_42", "act_01");
+status = await client.operationStatus("case_42", "act_01", status); // later: never goes back to an older answer
+
+// Point to evidence, with a reference that the control plane gave you. It settles nothing.
+await client.submitEvidence({ caseReference: "case_42", actuationId: "act_01", evidenceRef: "ev_01", submissionId: "my-note-1" });
+```
+
+- **An error never means that nothing is open.** The list follows every page. It throws when a page fails or does not name the profile `osap.outcome.v1`. Then make no conflicting change.
+- **No answer permits a retry.** While the outcome is open, wait and read again. This SDK has no function that says you may send a change again.
+- An older status never replaces a newer one. The same revision with other content throws.
+
+No control plane has implemented this part yet, and interoperability is not tested. See [OSAP v1.3](https://github.com/supportagentprotocol/specification/blob/main/spec/OSAP-v1.3.md).
 
 ## Run Tests
 

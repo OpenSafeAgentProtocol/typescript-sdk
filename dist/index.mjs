@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 export function computeManifestFingerprint(input) {
   const canonical = JSON.stringify({
@@ -107,6 +108,45 @@ export function checkUsageRecords(records) {
   }
 }
 
+const OUTCOME_PROFILE = "osap.outcome.v1";
+const OUTCOME_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@#-]{0,127}$/;
+const UNSETTLED = ["unknown", "provider_pending", "partially_applied", "conflicting_evidence"];
+const OUTCOMES = [...UNSETTLED, "probable_match", "confirmed_applied", "confirmed_not_applied"];
+const wholeNumber = (value, least) => Number.isInteger(value) && value >= least;
+
+/** Throws when a status is incomplete or contradicts itself, for example an open outcome without a hold. An unknown field is no error, and permits nothing. (v1.3) */
+export function checkOperationStatus(status) {
+  const need = (ok, what) => {
+    if (!ok) throw new Error(`UNRELIABLE_OUTCOME: The operation status can't be relied on: ${what}. Make no conflicting change.`);
+  };
+  const isId = (value) => typeof value === "string" && OUTCOME_ID.test(value);
+  need(typeof status === "object" && status !== null && status.profile === OUTCOME_PROFILE, `it does not name the profile ${OUTCOME_PROFILE}`);
+  need(typeof status.case_reference === "string" && status.case_reference.length >= 1 && status.case_reference.length <= 128, "case_reference is missing or wrong");
+  for (const key of ["business_operation_id", "proposal_id", "actuation_id"]) need(isId(status[key]), `${key} is missing or wrong`);
+  const attempts = status.attempt_ids;
+  need(Array.isArray(attempts) && attempts.every(isId) && new Set(attempts).size === attempts.length, "attempt_ids is missing or wrong");
+  need(wholeNumber(status.revision, 1) && wholeNumber(status.evidence_version, 0), "revision or evidence_version is missing or wrong");
+  need(status.poll_after_seconds === undefined || wholeNumber(status.poll_after_seconds, 1), "poll_after_seconds is wrong");
+  const { execution_outcome: outcome, hold_active: hold, risk_acceptance: risk, capabilities: able } = status;
+  need(OUTCOMES.includes(outcome), "its execution_outcome is not known");
+  need(typeof hold === "boolean", "hold_active is missing or wrong");
+  need(hold || !UNSETTLED.includes(outcome), "the outcome is open and there is no hold");
+  need(status.disposition === (outcome === "probable_match" && !hold ? "presumed_fulfilled" : undefined), "its disposition does not fit the outcome");
+  need(["none", "accepted", "consumed", "expired", "revoked"].includes(risk) && (risk !== "accepted" || outcome === "unknown"), "its risk_acceptance does not fit the outcome");
+  need(typeof able === "object" && able !== null && ["find", "refuses_repeat", "result", "state"].every((k) => typeof able[k] === "boolean")
+    && (able.remembers_for_seconds === undefined || wholeNumber(able.remembers_for_seconds, 1)), "capabilities is missing or wrong");
+}
+
+/** The newer of two statuses of one change. The same revision with other content is an error. (v1.3) */
+export function latestStatus(known, next) {
+  checkOperationStatus(next);
+  if (known === undefined) return next;
+  checkOperationStatus(known);
+  if (known.actuation_id !== next.actuation_id) throw new Error("UNRELIABLE_OUTCOME: These are statuses of two different actuations.");
+  if (known.revision === next.revision && !isDeepStrictEqual(known, next)) throw new Error(`UNRELIABLE_OUTCOME: Revision ${next.revision} came twice with different content. Stop and tell a person.`);
+  return next.revision > known.revision ? next : known;
+}
+
 export class OSAPClient {
   constructor(opts) {
     this.baseUrl = String(opts.baseUrl || "").replace(/\/+$/, "");
@@ -211,6 +251,66 @@ export class OSAPClient {
   async reportUsage(records) {
     checkUsageRecords(records);
     return this._request("POST", `/osap/v1/${this.tenantId}/usage`, { records });
+  }
+
+  /**
+   * Every change of a case whose outcome is still open, from all pages. (v1.3)
+   * An empty list means that the control plane said so. Everything else throws, and then you make no conflicting change.
+   * After a lost answer, ask with includeResolved: the change may already be settled. Not finding it is no reason to ask again for the change.
+   */
+  async listOpenOperations(caseReference, opts = {}) {
+    const ask = { case_reference: caseReference, include_resolved: opts.includeResolved ?? false, limit: Math.max(1, Math.min(100, Math.floor(opts.limit ?? 25))) };
+    // An expired cursor means: start again.
+    restart: for (let round = 0; round < 3; round++) {
+      const found = [];
+      const used = new Set();
+      let cursor;
+      for (;;) {
+        let page;
+        try {
+          page = await this._request("POST", `/osap/v1/${this.tenantId}/operations/list`, cursor ? { ...ask, cursor } : ask);
+        } catch (error) {
+          if (cursor && String(error.message).startsWith("HTTP 410:")) continue restart;
+          throw error;
+        }
+        if (page?.profile !== OUTCOME_PROFILE || !Array.isArray(page.operations)) {
+          throw new Error(`UNRELIABLE_OUTCOME: The list of open operations does not name the profile ${OUTCOME_PROFILE}. It does not say that nothing is open.`);
+        }
+        for (const operation of page.operations) {
+          checkOperationStatus(operation);
+          if (operation.case_reference !== caseReference || (found.length && operation.actuation_id <= found[found.length - 1].actuation_id)) {
+            throw new Error("UNRELIABLE_OUTCOME: The list of open operations shows another case, or is out of order.");
+          }
+          found.push(operation);
+        }
+        if (page.next_cursor === undefined) return found;
+        if (typeof page.next_cursor !== "string" || !page.next_cursor || used.has(page.next_cursor) || used.size >= 1000) {
+          throw new Error("UNRELIABLE_OUTCOME: The list of open operations does not come to an end.");
+        }
+        used.add(page.next_cursor);
+        cursor = page.next_cursor;
+      }
+    }
+    throw new Error("UNRELIABLE_OUTCOME: The list of open operations changed again and again while it was read.");
+  }
+
+  /** Did this change happen? Give the status that you already have as `known`: an older answer never replaces it. (v1.3) */
+  async operationStatus(caseReference, actuationId, known) {
+    const status = await this._request("POST", `/osap/v1/${this.tenantId}/operations/status`, { case_reference: caseReference, actuation_id: actuationId });
+    checkOperationStatus(status);
+    if (status.case_reference !== caseReference || status.actuation_id !== actuationId) throw new Error("UNRELIABLE_OUTCOME: The answer is about another operation than the one asked for.");
+    return latestStatus(known, status);
+  }
+
+  /** Point to evidence with a reference that the control plane issued. It settles nothing. After an error, send the same submissionId again. (v1.3) */
+  async submitEvidence(opts) {
+    const answer = await this._request("POST", `/osap/v1/${this.tenantId}/operations/evidence`, {
+      case_reference: opts.caseReference, actuation_id: opts.actuationId, evidence_ref: opts.evidenceRef, submission_id: opts.submissionId,
+    });
+    if (answer?.profile !== OUTCOME_PROFILE || answer.actuation_id !== opts.actuationId || answer.submission_id !== opts.submissionId || answer.status !== "accepted_for_review") {
+      throw new Error("UNRELIABLE_OUTCOME: The control plane did not confirm this evidence.");
+    }
+    return answer;
   }
 
   async handoffCapsule(capsule) {
