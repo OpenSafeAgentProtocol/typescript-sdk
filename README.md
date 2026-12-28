@@ -1,6 +1,6 @@
 # Open Safe Agent Protocol — TypeScript / Node.js SDK (`@opensafeagentprotocol/sdk`)
 
-Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.3 Level 2 compliant**.
+Zero-dependency TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.3 Level 2 compliant**.
 
 ## Install
 
@@ -96,3 +96,7 @@ No control plane has implemented this part yet, and interoperability is not test
 ```bash
 npm test
 ```
+
+## License
+
+[MITNC-1.0](LICENSE): MIT-style rights for everyone except Anthropic, PBC and its affiliates, as the license defines them. It is source-available and not an OSI-approved open source license. Copies that were released under Apache 2.0 before, such as version 1.3.0 of the SDKs, stay under Apache 2.0.
