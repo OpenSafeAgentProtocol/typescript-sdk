@@ -76,6 +76,32 @@ export interface UsageRecord {
 }
 
 export function checkUsageRecords(records: UsageRecord[]): void;
+/** What is known about one change (OSAP v1.3). It informs. It never permits a retry. */
+export interface OperationStatus {
+  profile: "osap.outcome.v1";
+  case_reference: string;
+  /** One intended business effect. It survives other cases, other agents and a new approval. */
+  business_operation_id: string;
+  proposal_id: string;
+  actuation_id: string;
+  /** Only for the follow-up of an accepted risk. */
+  parent_actuation_id?: string;
+  attempt_ids: string[];
+  revision: number;
+  evidence_version: number;
+  execution_outcome: "unknown" | "provider_pending" | "probable_match" | "partially_applied" | "conflicting_evidence" | "confirmed_applied" | "confirmed_not_applied";
+  /** The hold of this change only. False does not rule out another hold on the same target. */
+  hold_active: boolean;
+  /** A person closed a probable match. The provider did not confirm it. */
+  disposition?: "presumed_fulfilled";
+  risk_acceptance: "none" | "accepted" | "consumed" | "expired" | "revoked";
+  capabilities: { find: boolean; refuses_repeat: boolean; result: boolean; state: boolean; remembers_for_seconds?: number };
+  poll_after_seconds?: number;
+  receipt_ref?: string;
+}
+
+export function checkOperationStatus(status: unknown): asserts status is OperationStatus;
+export function latestStatus(known: OperationStatus | undefined, next: OperationStatus): OperationStatus;
 export class OSAPClient {
   contained: boolean;
   constructor(opts: { baseUrl: string; tenantId: string; agentKey: string; hmacSecret?: string; oidcBearerToken?: string });
@@ -87,6 +113,9 @@ export class OSAPClient {
   waitForPermit(permitId: string, opts?: { timeoutMs?: number; pauseMs?: number }): Promise<PermitStatus>;
   reportDone(permitId: string, note?: string): Promise<PermitStatus>;
   reportUsage(records: UsageRecord[]): Promise<{ accepted: number; already_known: number }>;
+  listOpenOperations(caseReference: string, opts?: { includeResolved?: boolean; limit?: number }): Promise<OperationStatus[]>;
+  operationStatus(caseReference: string, actuationId: string, known?: OperationStatus): Promise<OperationStatus>;
+  submitEvidence(opts: { caseReference: string; actuationId: string; evidenceRef: string; submissionId: string }): Promise<Record<string, unknown>>;
   handoffCapsule(capsule: Record<string, unknown>): Promise<Record<string, unknown>>;
   getTrustReceipt(caseReference: string): Promise<Record<string, unknown>>;
 }
