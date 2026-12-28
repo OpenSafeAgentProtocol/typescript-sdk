@@ -1,11 +1,11 @@
-# Support Agent Protocol — TypeScript / Node.js SDK (`@supportagentprotocol/sdk`)
+# Open Safe Agent Protocol — TypeScript / Node.js SDK (`@opensafeagentprotocol/sdk`)
 
 Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.3 Level 2 compliant**.
 
 ## Usage
 
 ```ts
-import { buildManifest, buildActionProposal, OSAPClient } from "@supportagentprotocol/sdk";
+import { buildManifest, buildActionProposal, OSAPClient } from "@opensafeagentprotocol/sdk";
 
 const manifest = buildManifest({
   agent_id: "contoso.checkout-sre",
@@ -59,7 +59,7 @@ await client.reportUsage([
 ]); // { accepted: 2, already_known: 0 }
 ```
 
-Give each record an ID of your own. After an error or a timeout, send the same records again: each ID counts once. If your agent runs in the customer's cloud, OpenTelemetry is the better way, because the customer can check those numbers. See [OSAP v1.2](https://github.com/supportagentprotocol/specification/blob/main/spec/OSAP-v1.2.md).
+Give each record an ID of your own. After an error or a timeout, send the same records again: each ID counts once. If your agent runs in the customer's cloud, OpenTelemetry is the better way, because the customer can check those numbers. See [OSAP v1.2](https://github.com/OpenSafeAgentProtocol/specification/blob/main/spec/OSAP-v1.2.md).
 
 ## Did My Change Happen? (v1.3)
 
@@ -81,7 +81,7 @@ await client.submitEvidence({ caseReference: "case_42", actuationId: "act_01", e
 - **No answer permits a retry.** While the outcome is open, wait and read again. This SDK has no function that says you may send a change again.
 - An older status never replaces a newer one. The same revision with other content throws.
 
-No control plane has implemented this part yet, and interoperability is not tested. See [OSAP v1.3](https://github.com/supportagentprotocol/specification/blob/main/spec/OSAP-v1.3.md).
+No control plane has implemented this part yet, and interoperability is not tested. See [OSAP v1.3](https://github.com/OpenSafeAgentProtocol/specification/blob/main/spec/OSAP-v1.3.md).
 
 ## Run Tests
 
