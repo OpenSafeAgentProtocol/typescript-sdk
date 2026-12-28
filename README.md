@@ -2,6 +2,14 @@
 
 Zero-dependency Apache-2.0 TypeScript & Node.js 20+ SDK for making any Support or SRE AI agent (Vercel AI SDK, LangChain.js, OpenAI Agents JS, Mastra, Copilot extensions) **OSAP v1.3 Level 2 compliant**.
 
+## Install
+
+```sh
+npm install @opensafeagentprotocol/sdk
+```
+
+Needs Node.js 20 or newer. The package: [`@opensafeagentprotocol/sdk`](https://www.npmjs.com/package/@opensafeagentprotocol/sdk) at npm.
+
 ## Usage
 
 ```ts
