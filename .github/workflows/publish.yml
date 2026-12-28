@@ -1,0 +1,25 @@
+name: Publish
+
+# Runs only when a person publishes a GitHub release. No key is stored: GitHub proves with a short-lived token that this workflow is the publisher.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - name: The release tag must be the version of the package
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm test
+      # The package waits at npm until a maintainer approves it there with a second factor.
+      - run: npm stage publish
